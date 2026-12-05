@@ -1211,10 +1211,13 @@ function selecionarPainel(tipoPainel) {
 function definirTipoUsuario() {
     const tipoUsuario = (sessionStorage.SETOR_ATUACAO || 'AGENCIA').toUpperCase();
     const usuarioAgencia = tipoUsuario.includes('AGENC');
+    const emailUsuario = (sessionStorage.EMAIL_USUARIO || '').trim().toLowerCase();
 
     document.getElementById('seletor_dashboard').hidden = !usuarioAgencia;
     document.getElementById('nome_usuario_dashboard').textContent =
         sessionStorage.NOME_USUARIO || 'Aircode';
+    document.getElementById('botao_aprovacoes').hidden =
+        emailUsuario !== 'aircode@sptech.com';
 
     if (!usuarioAgencia) {
         document.getElementById('painel_companhias').hidden = true;
@@ -1316,6 +1319,11 @@ async function gerarRelatorioPDF() {
 }
 
 function configurarEventos() {
+    document.getElementById('botao_sair_dashboard').addEventListener('click', function () {
+        sessionStorage.clear();
+        window.location.href = 'index.html';
+    });
+
     document.getElementById('fechar_popup_alerta').addEventListener('click', mostrarProximoAlerta);
     document.getElementById('abrir_popup_alerta').addEventListener('click', abrirAlertaNaDashboard);
     document.getElementById('abrir_popup_alerta').addEventListener('keydown', function (evento) {

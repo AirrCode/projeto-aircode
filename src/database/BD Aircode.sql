@@ -24,19 +24,7 @@ CREATE TABLE usuario (
     CONSTRAINT fk_usuario_empresa FOREIGN KEY (id_empresa) REFERENCES empresa(id_empresa) ON DELETE CASCADE
 );
 
--- 3. Tabela de Alertas e Notificações (JavaMail)
-CREATE TABLE alerta (                             
-    id_alerta INT AUTO_INCREMENT PRIMARY KEY,
-    id_usuario INT NOT NULL,
-    nome_alerta VARCHAR(100) NOT NULL,          
-    metrica_alvo VARCHAR(50) NOT NULL,            
-    valor_limite DECIMAL(10,2) NOT NULL,           
-    canal_notificacao VARCHAR(20) NOT NULL DEFAULT 'EMAIL',
-    status_alerta BOOLEAN DEFAULT TRUE,           
-    CONSTRAINT fk_alerta_usuario FOREIGN KEY (id_usuario) REFERENCES usuario(id_usuario) ON DELETE CASCADE
-);
-
--- 4. CRUD 2: Filtros e Visões Salvas da Dashboard (Com CASCADE corrigido)
+-- 3. CRUD 2: Filtros e Visões Salvas da Dashboard (Com CASCADE corrigido)
 CREATE TABLE filtro_dashboard (
     id_filtro INT AUTO_INCREMENT PRIMARY KEY,
     id_usuario INT NOT NULL,
@@ -51,7 +39,7 @@ CREATE TABLE filtro_dashboard (
     CONSTRAINT fk_filtro_usuario FOREIGN KEY (id_usuario) REFERENCES usuario(id_usuario) ON DELETE CASCADE
 );
 
--- 5. CRUD 3: Metas e Alvos de KPI (Adicionado para completar os 3 CRUDs do projeto)
+-- 4. CRUD 3: Metas e Alvos de KPI (Adicionado para completar os 3 CRUDs do projeto)
 CREATE TABLE metrica_kpi (
     id_metrica INT AUTO_INCREMENT PRIMARY KEY,
     id_usuario INT NOT NULL,
@@ -91,6 +79,25 @@ CREATE TABLE IF NOT EXISTS alerta_dashboard (
         FOREIGN KEY (id_usuario) REFERENCES usuario(id_usuario) ON DELETE CASCADE,
     CONSTRAINT fk_alerta_dashboard_ancora
         FOREIGN KEY (id_ancora) REFERENCES ancora_dashboard(id_ancora) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS `alertas_histórico` (
+    id_historico INT AUTO_INCREMENT PRIMARY KEY,
+    id_alerta INT NULL,
+    id_usuario INT NOT NULL,
+    nome_alerta VARCHAR(100) NOT NULL,
+    nome_ancora VARCHAR(100) NOT NULL,
+    indicador_alvo VARCHAR(50) NOT NULL,
+    mensagem_alerta TEXT NOT NULL,
+    filtro_json LONGTEXT NULL,
+    status_envio ENUM('PENDENTE', 'ENVIADO', 'ERRO') NOT NULL DEFAULT 'PENDENTE',
+    detalhe_envio TEXT NULL,
+    data_hora DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_alertas_historico_usuario_data (id_usuario, data_hora),
+    CONSTRAINT fk_alertas_historico_usuario
+        FOREIGN KEY (id_usuario) REFERENCES usuario(id_usuario) ON DELETE CASCADE,
+    CONSTRAINT fk_alertas_historico_alerta
+        FOREIGN KEY (id_alerta) REFERENCES alerta_dashboard(id_alerta) ON DELETE SET NULL
 );
 
 CREATE TABLE companhia (
