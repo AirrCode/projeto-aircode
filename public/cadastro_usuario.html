@@ -52,13 +52,6 @@
                 </div>
 
                 <div class="campo">
-                    <label for="ipt_setor">Tipo de empresa</label>
-                    <select id="ipt_setor">
-                        <option value="" selected disabled>Selecione o tipo de empresa</option>
-                        <option value="AGENCIA">Agência de viagens</option>
-                        <option value="HOTEL">Hotel</option>
-                    </select>
-
                     <label for="ipt_cargo">Cargo</label>
                     <select id="ipt_cargo">
                         <option value="" selected disabled>Selecione o cargo</option>
@@ -140,8 +133,8 @@
         let senhaVar = ipt_senha.value
         let senha2Var = ipt_senha_confirmar.value
         let cargoVar = ipt_cargo.value
-        let setorVar = ipt_setor.value
-        let campos = [razaoSocialVar, nomeVar, emailVar, cnpjVar, senhaVar, senha2Var, cargoVar, setorVar];
+        let setorVar = "AGENCIA"
+        let campos = [razaoSocialVar, nomeVar, emailVar, cnpjVar, senhaVar, senha2Var, cargoVar];
         let temEspecial = false;
         let especiais = "!@#$%^&*()_+-=[]{}|;:'\",.<>?/";
 
@@ -242,6 +235,5 @@
         ipt_senha.value = ''
         ipt_senha_confirmar.value = ''
         ipt_cargo.value = ''
-        ipt_setor.value = ''
     }
 </script>

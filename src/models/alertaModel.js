@@ -37,6 +37,27 @@ function prepararTabelas() {
                         FOREIGN KEY (id_ancora) REFERENCES ancora_dashboard(id_ancora) ON DELETE CASCADE
                 );
             `);
+        }).then(function () {
+            return database.executar(`
+                CREATE TABLE IF NOT EXISTS \`alertas_histórico\` (
+                    id_historico INT AUTO_INCREMENT PRIMARY KEY,
+                    id_alerta INT NULL,
+                    id_usuario INT NOT NULL,
+                    nome_alerta VARCHAR(100) NOT NULL,
+                    nome_ancora VARCHAR(100) NOT NULL,
+                    indicador_alvo VARCHAR(50) NOT NULL,
+                    mensagem_alerta TEXT NOT NULL,
+                    filtro_json LONGTEXT NULL,
+                    status_envio ENUM('PENDENTE', 'ENVIADO', 'ERRO') NOT NULL DEFAULT 'PENDENTE',
+                    detalhe_envio TEXT NULL,
+                    data_hora DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_alertas_historico_usuario_data (id_usuario, data_hora),
+                    CONSTRAINT fk_alertas_historico_usuario
+                        FOREIGN KEY (id_usuario) REFERENCES usuario(id_usuario) ON DELETE CASCADE,
+                    CONSTRAINT fk_alertas_historico_alerta
+                        FOREIGN KEY (id_alerta) REFERENCES alerta_dashboard(id_alerta) ON DELETE SET NULL
+                );
+            `);
         }).catch(function (erro) {
             tabelasProntas = null;
             throw erro;
@@ -278,22 +299,64 @@ async function avaliarAlertas(idUsuario) {
                 indicador: alerta.indicador_alvo
             };
 
+            const idHistorico = await database.executarTransacao(async function (executar) {
+                const resultadoReivindicacao = await executar(`
+                    UPDATE alerta_dashboard
+                    SET ja_disparado = TRUE
+                    WHERE id_alerta = ? AND id_usuario = ?
+                        AND status_alerta = TRUE AND ja_disparado = FALSE;
+                `, [alerta.id_alerta, idUsuario]);
+
+                if (!resultadoReivindicacao.affectedRows) {
+                    return null;
+                }
+
+                const resultadoHistorico = await executar(`
+                    INSERT INTO \`alertas_histórico\`
+                        (id_alerta, id_usuario, nome_alerta, nome_ancora, indicador_alvo, mensagem_alerta, filtro_json)
+                    VALUES (?, ?, ?, ?, ?, ?, ?);
+                `, [
+                    alerta.id_alerta,
+                    idUsuario,
+                    alerta.nome_alerta,
+                    alerta.nome_ancora,
+                    alerta.indicador_alvo,
+                    alerta.mensagem_alerta,
+                    alerta.filtro_json
+                ]);
+                return resultadoHistorico.insertId;
+            });
+
+            if (idHistorico === null) {
+                continue;
+            }
+
             disparados.push(payloadDisparo);
 
             // Dispara para a API Java -> Webhook Slack
-            await enviarParaApiJava(payloadDisparo);
+            const resultadoEnvio = await enviarParaApiJava(payloadDisparo);
+            await database.executar(`
+                UPDATE \`alertas_histórico\`
+                SET status_envio = ?, detalhe_envio = ?
+                WHERE id_historico = ? AND id_usuario = ?;
+            `, [
+                resultadoEnvio.enviado ? "ENVIADO" : "ERRO",
+                resultadoEnvio.detalhe,
+                idHistorico,
+                idUsuario
+            ]);
+        } else if (!atingido && alerta.ja_disparado) {
+            await database.executar(
+                "UPDATE alerta_dashboard SET ja_disparado = FALSE WHERE id_alerta = ? AND id_usuario = ?;",
+                [alerta.id_alerta, idUsuario]
+            );
         }
-
-        await database.executar(
-            "UPDATE alerta_dashboard SET ja_disparado = ? WHERE id_alerta = ? AND id_usuario = ?;",
-            [atingido, alerta.id_alerta, idUsuario]
-        );
     }
 
     return disparados;
 }
 
-    const URL_API_NOTIFICACAO = process.env.NOTIFICACAO_JAVA_URL || "http://localhost:8080/notificar";
+const URL_API_NOTIFICACAO = process.env.NOTIFICACAO_JAVA_URL || "http://localhost:8080/notificar";
 
 async function enviarParaApiJava(alertaDisparado) {
     try {
@@ -306,9 +369,17 @@ async function enviarParaApiJava(alertaDisparado) {
         if (!resposta.ok) {
             const detalhe = await resposta.text();
             console.error("API Java retornou erro:", resposta.status, detalhe);
+            return {
+                enviado: false,
+                detalhe: `HTTP ${resposta.status}: ${detalhe}`.slice(0, 4000)
+            };
         }
+
+        return { enviado: true, detalhe: null };
     } catch (erro) {
-        console.error("Falha ao conectar com NotificacaoAircode (Java):", erro.message);
+        const detalhe = String(erro.message || erro);
+        console.error("Falha ao conectar com NotificacaoAircode (Java):", detalhe);
+        return { enviado: false, detalhe: detalhe.slice(0, 4000) };
     }
 }
 
