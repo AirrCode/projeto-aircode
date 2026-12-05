@@ -778,6 +778,22 @@ h1 {
     text-align: center;
 }
 
+.kpi_internacionais_centralizado .cabecalho_indicador {
+    justify-content: center;
+}
+
+.kpi_internacionais_centralizado .cabecalho_indicador span {
+    flex: 1;
+    padding: 0 36px;
+    text-align: center;
+}
+
+.kpi_internacionais_centralizado .cabecalho_indicador a {
+    position: absolute;
+    top: 14px;
+    right: 20px;
+}
+
 .indicador_centralizado strong {
     font-size: 28px;
 }
