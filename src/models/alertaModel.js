@@ -1,74 +1,59 @@
 const database = require("../database/config");
 const dashboardModel = require("./dashboardModel");
 
-let tabelasProntas;
+async function obterUltimoEstadoAlerta(executar, idAlerta) {
+    const resultado = await executar(`
+        SELECT status_alerta, ja_disparado
+        FROM alerta_historico
+        WHERE id_alerta = ?
+        ORDER BY id_historico DESC
+        LIMIT 1
+        FOR UPDATE;
+    `, [idAlerta]);
+    return resultado[0] || { status_alerta: 1, ja_disparado: 0 };
+}
 
-function prepararTabelas() {
-    if (!tabelasProntas) {
-        tabelasProntas = database.executar(`
-            CREATE TABLE IF NOT EXISTS ancora_dashboard (
-                id_ancora INT AUTO_INCREMENT PRIMARY KEY,
-                id_usuario INT NOT NULL,
-                nome_ancora VARCHAR(100) NOT NULL,
-                indicador_alvo VARCHAR(50) NOT NULL,
-                estado CHAR(2) NULL,
-                posicao_top INT NULL,
-                valor_alvo DECIMAL(12,2) NULL,
-                operador_comparacao VARCHAR(5) NOT NULL DEFAULT '>=',
-                criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                CONSTRAINT fk_ancora_dashboard_usuario
-                    FOREIGN KEY (id_usuario) REFERENCES usuario(id_usuario) ON DELETE CASCADE
-            );
-        `).then(function () {
-            return database.executar(`
-                CREATE TABLE IF NOT EXISTS alerta_dashboard (
-                    id_alerta INT AUTO_INCREMENT PRIMARY KEY,
-                    id_usuario INT NOT NULL,
-                    id_ancora INT NOT NULL,
-                    nome_alerta VARCHAR(100) NOT NULL,
-                    filtro_json LONGTEXT NULL,
-                    mensagem_alerta TEXT NOT NULL,
-                    status_alerta BOOLEAN NOT NULL DEFAULT TRUE,
-                    ja_disparado BOOLEAN NOT NULL DEFAULT FALSE,
-                    criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                    CONSTRAINT fk_alerta_dashboard_usuario
-                        FOREIGN KEY (id_usuario) REFERENCES usuario(id_usuario) ON DELETE CASCADE,
-                    CONSTRAINT fk_alerta_dashboard_ancora
-                        FOREIGN KEY (id_ancora) REFERENCES ancora_dashboard(id_ancora) ON DELETE CASCADE
-                );
-            `);
-        }).then(function () {
-            return database.executar(`
-                CREATE TABLE IF NOT EXISTS \`alertas_histórico\` (
-                    id_historico INT AUTO_INCREMENT PRIMARY KEY,
-                    id_alerta INT NULL,
-                    id_usuario INT NOT NULL,
-                    nome_alerta VARCHAR(100) NOT NULL,
-                    nome_ancora VARCHAR(100) NOT NULL,
-                    indicador_alvo VARCHAR(50) NOT NULL,
-                    mensagem_alerta TEXT NOT NULL,
-                    filtro_json LONGTEXT NULL,
-                    status_envio ENUM('PENDENTE', 'ENVIADO', 'ERRO') NOT NULL DEFAULT 'PENDENTE',
-                    detalhe_envio TEXT NULL,
-                    data_hora DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                    INDEX idx_alertas_historico_usuario_data (id_usuario, data_hora),
-                    CONSTRAINT fk_alertas_historico_usuario
-                        FOREIGN KEY (id_usuario) REFERENCES usuario(id_usuario) ON DELETE CASCADE,
-                    CONSTRAINT fk_alertas_historico_alerta
-                        FOREIGN KEY (id_alerta) REFERENCES alerta_dashboard(id_alerta) ON DELETE SET NULL
-                );
-            `);
-        }).catch(function (erro) {
-            tabelasProntas = null;
-            throw erro;
-        });
+async function registrarEstadoAlerta(executar, idAlerta, ativo, disparado) {
+    if (disparado) {
+        return executar(`
+            INSERT INTO alerta_historico
+                (id_alerta, status_alerta, ja_disparado, disparado_em)
+            VALUES (?, ?, TRUE, CURRENT_TIMESTAMP);
+        `, [idAlerta, ativo]);
     }
 
-    return tabelasProntas;
+    return executar(`
+        INSERT INTO alerta_historico
+            (id_alerta, status_alerta, ja_disparado, disparado_em)
+        VALUES (?, ?, FALSE, NULL);
+    `, [idAlerta, ativo]);
+}
+
+async function registrarDisparoSeNecessario(idUsuario, idAlerta, disparado) {
+    return database.executarTransacao(async function (executar) {
+        const alerta = await executar(`
+            SELECT id_alerta
+            FROM alerta_dashboard
+            WHERE id_alerta = ? AND id_usuario = ?
+            FOR UPDATE;
+        `, [idAlerta, idUsuario]);
+        if (!alerta.length) {
+            return null;
+        }
+
+        const estado = await obterUltimoEstadoAlerta(executar, idAlerta);
+        const ativo = Boolean(Number(estado.status_alerta));
+        const jaDisparado = Boolean(Number(estado.ja_disparado));
+        if (!ativo || jaDisparado === disparado) {
+            return null;
+        }
+
+        const resultado = await registrarEstadoAlerta(executar, idAlerta, ativo, disparado);
+        return disparado ? resultado.insertId : true;
+    });
 }
 
 async function listarEstados() {
-    await prepararTabelas();
     return database.executar(`
         SELECT DISTINCT uf, nome_estado
         FROM aeroporto
@@ -78,7 +63,6 @@ async function listarEstados() {
 }
 
 async function listarAncoras(idUsuario) {
-    await prepararTabelas();
     return database.executar(`
         SELECT id_ancora, nome_ancora, indicador_alvo, estado, posicao_top,
                valor_alvo, operador_comparacao
@@ -89,7 +73,6 @@ async function listarAncoras(idUsuario) {
 }
 
 async function obterAncora(idUsuario, idAncora) {
-    await prepararTabelas();
     const resultado = await database.executar(`
         SELECT id_ancora, nome_ancora, indicador_alvo, estado, posicao_top,
                valor_alvo, operador_comparacao
@@ -100,28 +83,47 @@ async function obterAncora(idUsuario, idAncora) {
 }
 
 async function salvarAncora(idUsuario, ancora) {
-    await prepararTabelas();
     if (ancora.id) {
-        await database.executar(`
-            UPDATE ancora_dashboard
-            SET nome_ancora = ?, indicador_alvo = ?, estado = ?, posicao_top = ?,
-                valor_alvo = ?, operador_comparacao = ?
-            WHERE id_usuario = ? AND id_ancora = ?;
-        `, [
-            ancora.nome,
-            ancora.indicador,
-            ancora.estado,
-            ancora.posicao,
-            ancora.valor,
-            ancora.operador,
-            idUsuario,
-            ancora.id
-        ]);
-        await database.executar(
-            "UPDATE alerta_dashboard SET ja_disparado = FALSE WHERE id_ancora = ? AND id_usuario = ?;",
-            [ancora.id, idUsuario]
-        );
-        return ancora.id;
+        return database.executarTransacao(async function (executar) {
+            await executar(`
+                UPDATE ancora_dashboard
+                SET nome_ancora = ?, indicador_alvo = ?, estado = ?, posicao_top = ?,
+                    valor_alvo = ?, operador_comparacao = ?
+                WHERE id_usuario = ? AND id_ancora = ?;
+            `, [
+                ancora.nome,
+                ancora.indicador,
+                ancora.estado,
+                ancora.posicao,
+                ancora.valor,
+                ancora.operador,
+                idUsuario,
+                ancora.id
+            ]);
+
+            const alertas = await executar(`
+                SELECT a.id_alerta,
+                       COALESCE((
+                           SELECT h.status_alerta
+                           FROM alerta_historico h
+                           WHERE h.id_alerta = a.id_alerta
+                           ORDER BY h.id_historico DESC
+                           LIMIT 1
+                       ), TRUE) AS status_alerta
+                FROM alerta_dashboard a
+                WHERE a.id_usuario = ? AND a.id_ancora = ?;
+            `, [idUsuario, ancora.id]);
+
+            for (const alerta of alertas) {
+                await registrarEstadoAlerta(
+                    executar,
+                    alerta.id_alerta,
+                    Boolean(Number(alerta.status_alerta)),
+                    false
+                );
+            }
+            return ancora.id;
+        });
     }
 
     const resultado = await database.executar(`
@@ -141,7 +143,6 @@ async function salvarAncora(idUsuario, ancora) {
 }
 
 async function excluirAncora(idUsuario, idAncora) {
-    await prepararTabelas();
     return database.executar(
         "DELETE FROM ancora_dashboard WHERE id_usuario = ? AND id_ancora = ?;",
         [idUsuario, idAncora]
@@ -149,21 +150,48 @@ async function excluirAncora(idUsuario, idAncora) {
 }
 
 async function listarAlertas(idUsuario) {
-    await prepararTabelas();
     return database.executar(`
         SELECT a.id_alerta, a.nome_alerta, a.filtro_json, a.mensagem_alerta,
-               a.status_alerta, a.id_ancora, m.nome_ancora, m.indicador_alvo
+               a.id_ancora, m.nome_ancora, m.indicador_alvo,
+               COALESCE(estado.status_alerta, TRUE) AS status_alerta,
+               COALESCE(estado.ja_disparado, FALSE) AS ja_disparado,
+               (
+                   SELECT h.disparado_em
+                   FROM alerta_historico h
+                   WHERE h.id_alerta = a.id_alerta AND h.ja_disparado = TRUE
+                   ORDER BY h.id_historico DESC
+                   LIMIT 1
+               ) AS disparado_em
         FROM alerta_dashboard a
         JOIN ancora_dashboard m ON m.id_ancora = a.id_ancora
+        LEFT JOIN alerta_historico estado
+            ON estado.id_historico = (
+                SELECT h.id_historico
+                FROM alerta_historico h
+                WHERE h.id_alerta = a.id_alerta
+                ORDER BY h.id_historico DESC
+                LIMIT 1
+            )
         WHERE a.id_usuario = ?
-        ORDER BY a.criado_em DESC;
+        ORDER BY a.id_alerta DESC;
+    `, [idUsuario]);
+}
+
+async function listarHistorico(idUsuario) {
+    return database.executar(`
+        SELECT h.id_historico, h.id_alerta, a.nome_alerta, m.nome_ancora,
+               h.status_alerta, h.ja_disparado, h.disparado_em
+        FROM alerta_historico h
+        JOIN alerta_dashboard a ON a.id_alerta = h.id_alerta
+        JOIN ancora_dashboard m ON m.id_ancora = a.id_ancora
+        WHERE a.id_usuario = ?
+        ORDER BY h.id_historico DESC;
     `, [idUsuario]);
 }
 
 async function obterAlerta(idUsuario, idAlerta) {
-    await prepararTabelas();
     const resultado = await database.executar(`
-        SELECT id_alerta, id_ancora, nome_alerta, filtro_json, mensagem_alerta, status_alerta
+        SELECT id_alerta, id_ancora, nome_alerta, filtro_json, mensagem_alerta
         FROM alerta_dashboard
         WHERE id_usuario = ? AND id_alerta = ?;
     `, [idUsuario, idAlerta]);
@@ -171,7 +199,6 @@ async function obterAlerta(idUsuario, idAlerta) {
 }
 
 async function salvarAlerta(idUsuario, alerta) {
-    await prepararTabelas();
     const ancora = await obterAncora(idUsuario, alerta.idAncora);
     if (!ancora) {
         throw new Error("A âncora selecionada não existe.");
@@ -179,33 +206,66 @@ async function salvarAlerta(idUsuario, alerta) {
 
     const filtro = alerta.filtro ? JSON.stringify(alerta.filtro) : null;
     if (alerta.id) {
-        await database.executar(`
-            UPDATE alerta_dashboard
-            SET nome_alerta = ?, id_ancora = ?, filtro_json = ?, mensagem_alerta = ?, ja_disparado = FALSE
-            WHERE id_usuario = ? AND id_alerta = ?;
-        `, [alerta.nome, alerta.idAncora, filtro, alerta.mensagem, idUsuario, alerta.id]);
-        return alerta.id;
+        return database.executarTransacao(async function (executar) {
+            const existente = await executar(`
+                SELECT id_alerta
+                FROM alerta_dashboard
+                WHERE id_usuario = ? AND id_alerta = ?
+                FOR UPDATE;
+            `, [idUsuario, alerta.id]);
+            if (!existente.length) {
+                return null;
+            }
+
+            await executar(`
+                UPDATE alerta_dashboard
+                SET nome_alerta = ?, id_ancora = ?, filtro_json = ?, mensagem_alerta = ?
+                WHERE id_usuario = ? AND id_alerta = ?;
+            `, [alerta.nome, alerta.idAncora, filtro, alerta.mensagem, idUsuario, alerta.id]);
+
+            const estado = await obterUltimoEstadoAlerta(executar, alerta.id);
+            await registrarEstadoAlerta(
+                executar,
+                alerta.id,
+                Boolean(Number(estado.status_alerta)),
+                false
+            );
+            return alerta.id;
+        });
     }
 
-    const resultado = await database.executar(`
-        INSERT INTO alerta_dashboard
-            (id_usuario, id_ancora, nome_alerta, filtro_json, mensagem_alerta)
-        VALUES (?, ?, ?, ?, ?);
-    `, [idUsuario, alerta.idAncora, alerta.nome, filtro, alerta.mensagem]);
-    return resultado.insertId;
+    return database.executarTransacao(async function (executar) {
+        const resultado = await executar(`
+            INSERT INTO alerta_dashboard
+                (id_usuario, id_ancora, nome_alerta, filtro_json, mensagem_alerta)
+            VALUES (?, ?, ?, ?, ?);
+        `, [idUsuario, alerta.idAncora, alerta.nome, filtro, alerta.mensagem]);
+        await registrarEstadoAlerta(executar, resultado.insertId, true, false);
+        return resultado.insertId;
+    });
 }
 
 async function alterarStatusAlerta(idUsuario, idAlerta, ativo) {
-    await prepararTabelas();
-    return database.executar(`
-        UPDATE alerta_dashboard
-        SET status_alerta = ?, ja_disparado = FALSE
-        WHERE id_usuario = ? AND id_alerta = ?;
-    `, [ativo, idUsuario, idAlerta]);
+    return database.executarTransacao(async function (executar) {
+        const alerta = await executar(`
+            SELECT id_alerta
+            FROM alerta_dashboard
+            WHERE id_usuario = ? AND id_alerta = ?
+            FOR UPDATE;
+        `, [idUsuario, idAlerta]);
+        if (!alerta.length) {
+            return false;
+        }
+
+        const estado = await obterUltimoEstadoAlerta(executar, idAlerta);
+        if (Boolean(Number(estado.status_alerta)) !== ativo) {
+            await registrarEstadoAlerta(executar, idAlerta, ativo, false);
+        }
+        return true;
+    });
 }
 
 async function excluirAlerta(idUsuario, idAlerta) {
-    await prepararTabelas();
     return database.executar(
         "DELETE FROM alerta_dashboard WHERE id_usuario = ? AND id_alerta = ?;",
         [idUsuario, idAlerta]
@@ -269,22 +329,32 @@ async function avaliarAncora(ancora, filtro) {
 }
 
 async function avaliarAlertas(idUsuario) {
-    await prepararTabelas();
     const alertas = await database.executar(`
         SELECT a.id_alerta, a.nome_alerta, a.filtro_json, a.mensagem_alerta,
-               a.ja_disparado, m.id_ancora, m.nome_ancora, m.indicador_alvo,
+               COALESCE(estado.status_alerta, TRUE) AS status_alerta,
+               COALESCE(estado.ja_disparado, FALSE) AS ja_disparado,
+               m.id_ancora, m.nome_ancora, m.indicador_alvo,
                m.estado, m.posicao_top, m.valor_alvo, m.operador_comparacao
         FROM alerta_dashboard a
         JOIN ancora_dashboard m ON m.id_ancora = a.id_ancora
-        WHERE a.id_usuario = ? AND a.status_alerta = TRUE;
+        LEFT JOIN alerta_historico estado
+            ON estado.id_historico = (
+                SELECT h.id_historico
+                FROM alerta_historico h
+                WHERE h.id_alerta = a.id_alerta
+                ORDER BY h.id_historico DESC
+                LIMIT 1
+            )
+        WHERE a.id_usuario = ? AND COALESCE(estado.status_alerta, TRUE) = TRUE;
     `, [idUsuario]);
 
     const disparados = [];
     for (const alerta of alertas) {
         const filtro = alerta.filtro_json ? JSON.parse(alerta.filtro_json) : {};
         const atingido = await avaliarAncora(alerta, filtro);
+        const jaDisparado = Boolean(Number(alerta.ja_disparado));
 
-        if (atingido && !alerta.ja_disparado) {
+        if (atingido && !jaDisparado) {
             const dataHora = new Date().toLocaleString("pt-BR", {
                 timeZone: "America/Sao_Paulo"
             });
@@ -299,33 +369,11 @@ async function avaliarAlertas(idUsuario) {
                 indicador: alerta.indicador_alvo
             };
 
-            const idHistorico = await database.executarTransacao(async function (executar) {
-                const resultadoReivindicacao = await executar(`
-                    UPDATE alerta_dashboard
-                    SET ja_disparado = TRUE
-                    WHERE id_alerta = ? AND id_usuario = ?
-                        AND status_alerta = TRUE AND ja_disparado = FALSE;
-                `, [alerta.id_alerta, idUsuario]);
-
-                if (!resultadoReivindicacao.affectedRows) {
-                    return null;
-                }
-
-                const resultadoHistorico = await executar(`
-                    INSERT INTO \`alertas_histórico\`
-                        (id_alerta, id_usuario, nome_alerta, nome_ancora, indicador_alvo, mensagem_alerta, filtro_json)
-                    VALUES (?, ?, ?, ?, ?, ?, ?);
-                `, [
-                    alerta.id_alerta,
-                    idUsuario,
-                    alerta.nome_alerta,
-                    alerta.nome_ancora,
-                    alerta.indicador_alvo,
-                    alerta.mensagem_alerta,
-                    alerta.filtro_json
-                ]);
-                return resultadoHistorico.insertId;
-            });
+            const idHistorico = await registrarDisparoSeNecessario(
+                idUsuario,
+                alerta.id_alerta,
+                true
+            );
 
             if (idHistorico === null) {
                 continue;
@@ -334,22 +382,9 @@ async function avaliarAlertas(idUsuario) {
             disparados.push(payloadDisparo);
 
             // Dispara para a API Java -> Webhook Slack
-            const resultadoEnvio = await enviarParaApiJava(payloadDisparo);
-            await database.executar(`
-                UPDATE \`alertas_histórico\`
-                SET status_envio = ?, detalhe_envio = ?
-                WHERE id_historico = ? AND id_usuario = ?;
-            `, [
-                resultadoEnvio.enviado ? "ENVIADO" : "ERRO",
-                resultadoEnvio.detalhe,
-                idHistorico,
-                idUsuario
-            ]);
-        } else if (!atingido && alerta.ja_disparado) {
-            await database.executar(
-                "UPDATE alerta_dashboard SET ja_disparado = FALSE WHERE id_alerta = ? AND id_usuario = ?;",
-                [alerta.id_alerta, idUsuario]
-            );
+            await enviarParaApiJava(payloadDisparo);
+        } else if (!atingido && jaDisparado) {
+            await registrarDisparoSeNecessario(idUsuario, alerta.id_alerta, false);
         }
     }
 
@@ -390,6 +425,7 @@ module.exports = {
     salvarAncora,
     excluirAncora,
     listarAlertas,
+    listarHistorico,
     obterAlerta,
     salvarAlerta,
     alterarStatusAlerta,

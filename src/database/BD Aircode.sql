@@ -72,8 +72,6 @@ CREATE TABLE IF NOT EXISTS alerta_dashboard (
     nome_alerta VARCHAR(100) NOT NULL,
     filtro_json LONGTEXT NULL,
     mensagem_alerta TEXT NOT NULL,
-    status_alerta BOOLEAN NOT NULL DEFAULT TRUE,
-    ja_disparado BOOLEAN NOT NULL DEFAULT FALSE,
     criado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_alerta_dashboard_usuario
         FOREIGN KEY (id_usuario) REFERENCES usuario(id_usuario) ON DELETE CASCADE,
@@ -81,23 +79,14 @@ CREATE TABLE IF NOT EXISTS alerta_dashboard (
         FOREIGN KEY (id_ancora) REFERENCES ancora_dashboard(id_ancora) ON DELETE CASCADE
 );
 
-CREATE TABLE IF NOT EXISTS `alertas_histórico` (
+CREATE TABLE IF NOT EXISTS alerta_historico (
     id_historico INT AUTO_INCREMENT PRIMARY KEY,
-    id_alerta INT NULL,
-    id_usuario INT NOT NULL,
-    nome_alerta VARCHAR(100) NOT NULL,
-    nome_ancora VARCHAR(100) NOT NULL,
-    indicador_alvo VARCHAR(50) NOT NULL,
-    mensagem_alerta TEXT NOT NULL,
-    filtro_json LONGTEXT NULL,
-    status_envio ENUM('PENDENTE', 'ENVIADO', 'ERRO') NOT NULL DEFAULT 'PENDENTE',
-    detalhe_envio TEXT NULL,
-    data_hora DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_alertas_historico_usuario_data (id_usuario, data_hora),
-    CONSTRAINT fk_alertas_historico_usuario
-        FOREIGN KEY (id_usuario) REFERENCES usuario(id_usuario) ON DELETE CASCADE,
-    CONSTRAINT fk_alertas_historico_alerta
-        FOREIGN KEY (id_alerta) REFERENCES alerta_dashboard(id_alerta) ON DELETE SET NULL
+    id_alerta INT NOT NULL,
+    status_alerta BOOLEAN NOT NULL DEFAULT TRUE,
+    ja_disparado BOOLEAN NOT NULL DEFAULT FALSE,
+    disparado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_alerta_historico_alerta
+        FOREIGN KEY (id_alerta) REFERENCES alerta_dashboard(id_alerta) ON DELETE CASCADE
 );
 
 CREATE TABLE companhia (
@@ -184,4 +173,3 @@ VALUES (
     'ADMIN_MASTER',
     TRUE
 );
-

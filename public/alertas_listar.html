@@ -52,6 +52,7 @@
                         <th>Filtro específico</th>
                         <th>Mensagem</th>
                         <th>Status</th>
+                        <th>Último disparo</th>
                         <th></th>
                     </tr>
                 </thead>
@@ -59,6 +60,29 @@
                 </tbody>
             </table>
         </div>
+
+        <section class="secao_historico_alertas" aria-labelledby="titulo_historico_alertas">
+            <div class="topo_historico_alertas">
+                <h2 id="titulo_historico_alertas">Histórico de alertas</h2>
+                <p>Registro de ativações, desativações e disparos dos seus alertas.</p>
+            </div>
+            <div class="tabela_alertas_area">
+                <table class="tabela_alertas tabela_historico_alertas">
+                    <thead>
+                        <tr>
+                            <th>ID do histórico</th>
+                            <th>ID do alerta</th>
+                            <th>Alerta</th>
+                            <th>Âncora</th>
+                            <th>Status</th>
+                            <th>Disparado</th>
+                            <th>Disparado em</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabela_corpo_historico_alertas"></tbody>
+                </table>
+            </div>
+        </section>
     </main>
 
     <script src="js/lista_alertas.js"></script>

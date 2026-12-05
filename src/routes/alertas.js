@@ -12,6 +12,7 @@ router.put("/ancoras/:id", function (req, res) {
 });
 router.delete("/ancoras/:id", alertaController.excluirAncora);
 router.get("/avaliar", alertaController.avaliar);
+router.get("/historico", alertaController.listarHistorico);
 router.get("/", alertaController.listarAlertas);
 router.get("/:id", alertaController.obterAlerta);
 router.post("/", alertaController.salvarAlerta);

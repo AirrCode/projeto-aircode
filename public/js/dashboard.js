@@ -1319,11 +1319,6 @@ async function gerarRelatorioPDF() {
 }
 
 function configurarEventos() {
-    document.getElementById('botao_sair_dashboard').addEventListener('click', function () {
-        sessionStorage.clear();
-        window.location.href = 'index.html';
-    });
-
     document.getElementById('fechar_popup_alerta').addEventListener('click', mostrarProximoAlerta);
     document.getElementById('abrir_popup_alerta').addEventListener('click', abrirAlertaNaDashboard);
     document.getElementById('abrir_popup_alerta').addEventListener('keydown', function (evento) {
