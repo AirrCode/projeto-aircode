@@ -185,3 +185,13 @@ VALUES (
     TRUE
 );
 
+
+-- Controle de duplicidade das importacoes Apache POI
+CREATE TABLE IF NOT EXISTS controle_importacao (
+    id_controle INT AUTO_INCREMENT PRIMARY KEY,
+    tipo_arquivo ENUM('VOOS', 'RECLAMACOES') NOT NULL,
+    nome_arquivo VARCHAR(255) NOT NULL,
+    hash_sha256 CHAR(64) NOT NULL,
+    data_importacao DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_importacao_hash UNIQUE (tipo_arquivo, hash_sha256)
+) ENGINE=InnoDB;
