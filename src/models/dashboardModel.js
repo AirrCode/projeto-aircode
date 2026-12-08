@@ -1,19 +1,39 @@
 const database = require("../database/config");
 
 const PRECO_MEDIO_PASSAGEM = 660.54;
+const PERIODO_PADRAO = {
+    dataInicial: "2025-12-01",
+    dataFinal: "2025-12-31"
+};
+const DATA_LIMITE_FILTRO = "2026-10-31";
 
 function obterDatasDoPeriodo(filtro) {
-    if (filtro.dataInicial || filtro.dataFinal) {
-        return {
-            dataInicial: filtro.dataInicial || null,
-            dataFinal: filtro.dataFinal || null
-        };
+    return {
+        dataInicial: filtro.dataInicial || null,
+        dataFinal: filtro.dataFinal || null
+    };
+}
+
+function obterPeriodoPadrao() {
+    return Object.assign({}, PERIODO_PADRAO);
+}
+
+async function aplicarPeriodoPadrao(filtro) {
+    filtro = filtro || {};
+    const periodoPadrao = obterPeriodoPadrao();
+    const dataLimite = DATA_LIMITE_FILTRO;
+
+    if ((filtro.dataInicial && filtro.dataInicial > dataLimite)
+        || (filtro.dataFinal && filtro.dataFinal > dataLimite)) {
+        const erro = new Error(`O período selecionado não pode ultrapassar ${dataLimite}.`);
+        erro.statusCode = 400;
+        throw erro;
     }
 
-    return {
-        dataInicial: "2025-11-01",
-        dataFinal: "2025-11-30"
-    };
+    if (!filtro.dataInicial && !filtro.dataFinal) {
+        return Object.assign({}, filtro, periodoPadrao);
+    }
+    return filtro;
 }
 
 function montarPeriodo(filtro) {
@@ -257,7 +277,10 @@ async function listarOpcoesFiltro() {
     `;
 
     const periodo = `
-        SELECT MIN(ano) AS ano_minimo, MAX(ano) AS ano_maximo FROM voo_mensal;
+        SELECT MIN(ano) AS ano_minimo,
+               MAX(ano) AS ano_maximo,
+               MAX(ano * 100 + mes) AS ultima_competencia
+        FROM voo_mensal;
     `;
 
     const [estadosResult, companhiasResult, problemasResult, periodoResult] = await Promise.all([
@@ -271,11 +294,14 @@ async function listarOpcoesFiltro() {
         estados: estadosResult,
         companhias: companhiasResult,
         problemas: problemasResult.map(linha => linha.grupo_problema),
-        periodo: periodoResult[0]
+        periodo: periodoResult[0],
+        periodoPadrao: obterPeriodoPadrao(),
+        dataLimiteFiltro: DATA_LIMITE_FILTRO
     };
 }
 
 async function obterPainelDestinos(filtro) {
+    filtro = await aplicarPeriodoPadrao(filtro);
     const condicao = condicoesVoos(filtro);
     const companhiasSelecionadas = obterCompanhiasDoFiltro(filtro);
     const periodoAnterior = obterFiltroPeriodoAnterior(filtro);
@@ -286,7 +312,7 @@ async function obterPainelDestinos(filtro) {
     const porEstado = `
         SELECT destino.uf AS uf,
                destino.nome_estado AS estado,
-               SUM(v.passageiros_pagos) AS passageiros,
+               SUM(v.passageiros_pagos + v.passageiros_gratis) AS passageiros,
                SUM(v.assentos_ofertados) AS assentos
         FROM voo_mensal v
         JOIN rota r ON r.id_rota = v.id_rota
@@ -300,14 +326,14 @@ async function obterPainelDestinos(filtro) {
     const porCompanhia = `
         SELECT c.id_companhia AS idCompanhia,
                COALESCE(c.nome_fantasia_consumidor, c.nome_empresa) AS companhia,
-               SUM(v.passageiros_pagos) AS passageiros
+               SUM(v.passageiros_pagos + v.passageiros_gratis) AS passageiros
         FROM voo_mensal v
         JOIN rota r ON r.id_rota = v.id_rota
         JOIN aeroporto destino ON destino.id_aeroporto = r.id_aeroporto_destino
         JOIN companhia c ON c.id_companhia = v.id_companhia
         WHERE 1 = 1 ${condicao.sql}
         GROUP BY c.id_companhia, COALESCE(c.nome_fantasia_consumidor, c.nome_empresa)
-        ORDER BY SUM(v.passageiros_pagos) DESC
+        ORDER BY SUM(v.passageiros_pagos + v.passageiros_gratis) DESC
         ${companhiasSelecionadas.length ? "" : "LIMIT 6;"}
     `;
 
@@ -326,7 +352,8 @@ async function obterPainelDestinos(filtro) {
     `;
 
     const totais = `
-        SELECT SUM(v.passageiros_pagos) AS passageiros,
+        SELECT SUM(v.passageiros_pagos + v.passageiros_gratis) AS passageiros,
+               SUM(v.passageiros_pagos) AS passageirosPagos,
                SUM(v.assentos_ofertados) AS assentos
         FROM voo_mensal v
         JOIN rota r ON r.id_rota = v.id_rota
@@ -357,7 +384,11 @@ async function obterPainelDestinos(filtro) {
 
     const resumo = totaisResult[0] || {};
     const passageiros = Number(resumo.passageiros || 0);
+    const passageirosPagos = Number(resumo.passageirosPagos || 0);
     const assentos = Number(resumo.assentos || 0);
+    const passageirosInternacionais = internacionaisResult.reduce(function (total, item) {
+        return total + Number(item.passageiros || 0);
+    }, 0);
     const estadosInternacionais = new Map();
 
     internacionaisResult.forEach(function (item) {
@@ -423,15 +454,17 @@ async function obterPainelDestinos(filtro) {
             principaisAeroportos: aeroportoResult,
             totais: {
                 passageiros: passageiros,
+                passageirosInternacionais: passageirosInternacionais,
                 assentos: assentos,
                 taxaOcupacao: assentos > 0 ? (passageiros / assentos) * 100 : null,
-                faturamentoEstimado: passageiros * PRECO_MEDIO_PASSAGEM,
+                faturamentoEstimado: passageirosPagos * PRECO_MEDIO_PASSAGEM,
                 precoMedioPassagem: PRECO_MEDIO_PASSAGEM
             }
     };
 }
 
 async function obterPainelCompanhias(filtro) {
+    filtro = await aplicarPeriodoPadrao(filtro);
     const condicaoReclamacao = condicoesReclamacoes(filtro);
     const condicaoVoo = condicoesVoos(filtro);
     const companhiasSelecionadas = obterCompanhiasDoFiltro(filtro);
@@ -489,7 +522,7 @@ async function obterPainelCompanhias(filtro) {
     const volumePorCompanhia = `
         SELECT c.id_companhia AS idCompanhia,
                COALESCE(c.nome_fantasia_consumidor, c.nome_empresa) AS companhia,
-               SUM(v.passageiros_pagos) AS passageiros,
+               SUM(v.passageiros_pagos + v.passageiros_gratis) AS passageiros,
                SUM(v.assentos_ofertados) AS assentos
         FROM voo_mensal v
         JOIN rota r ON r.id_rota = v.id_rota

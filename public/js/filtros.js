@@ -4,6 +4,7 @@ const idFiltroEmEdicao = parametrosUrl.get('editar');
 let estadosSelecionados = [];
 let companhiasSelecionadas = [];
 let problemasSelecionados = [];
+let periodoPadraoFiltro;
 const LIMITE_COMPANHIAS = 5;
 
 function obterChaveFiltro() {
@@ -119,25 +120,37 @@ async function carregarOpcoesFiltro() {
     if (!resposta.ok) {
         throw new Error(dados.mensagem || 'Não foi possível carregar as opções do filtro.');
     }
-    if (!Array.isArray(dados.companhias) || !Array.isArray(dados.problemas)) {
+    if (tipoFiltro === 'companhias'
+        && (!Array.isArray(dados.companhias) || !Array.isArray(dados.problemas))) {
         throw new Error('O servidor não retornou a lista de companhias e grupos de reclamação.');
     }
 
-    const seletorCompanhia = document.getElementById('companhia_filtro');
-    dados.companhias.forEach(function (companhia) {
-        const opcao = document.createElement('option');
-        opcao.value = companhia.nome;
-        opcao.textContent = companhia.nome;
-        seletorCompanhia.appendChild(opcao);
-    });
+    periodoPadraoFiltro = dados.periodoPadrao
+        && dados.periodoPadrao.dataInicial
+        && dados.periodoPadrao.dataFinal
+        ? dados.periodoPadrao
+        : { dataInicial: '2025-12-01', dataFinal: '2025-12-31' };
+    const dataLimiteFiltro = dados.dataLimiteFiltro || '2026-10-31';
+    document.getElementById('data_inicial_filtro').max = dataLimiteFiltro;
+    document.getElementById('data_final_filtro').max = dataLimiteFiltro;
 
-    const seletorProblema = document.getElementById('problema_filtro');
-    dados.problemas.forEach(function (problema) {
-        const opcao = document.createElement('option');
-        opcao.value = problema;
-        opcao.textContent = problema;
-        seletorProblema.appendChild(opcao);
-    });
+    if (tipoFiltro === 'companhias') {
+        const seletorCompanhia = document.getElementById('companhia_filtro');
+        dados.companhias.forEach(function (companhia) {
+            const opcao = document.createElement('option');
+            opcao.value = companhia.nome;
+            opcao.textContent = companhia.nome;
+            seletorCompanhia.appendChild(opcao);
+        });
+
+        const seletorProblema = document.getElementById('problema_filtro');
+        dados.problemas.forEach(function (problema) {
+            const opcao = document.createElement('option');
+            opcao.value = problema;
+            opcao.textContent = problema;
+            seletorProblema.appendChild(opcao);
+        });
+    }
 }
 
 function configurarTipoFiltro() {
@@ -157,6 +170,8 @@ function configurarTipoFiltro() {
         renderizarItensComparacao('estados_selecionados', estadosSelecionados, 'estado_filtro', 'TODOS', 'Todos os estados');
         renderizarItensComparacao('companhias_selecionadas', companhiasSelecionadas, 'companhia_filtro', 'TODAS', 'Todas as companhias');
         renderizarItensComparacao('problemas_selecionados', problemasSelecionados, 'problema_filtro', 'TODOS', 'Todos os problemas');
+        document.getElementById('data_inicial_filtro').value = periodoPadraoFiltro.dataInicial;
+        document.getElementById('data_final_filtro').value = periodoPadraoFiltro.dataFinal;
         return;
     }
 
@@ -190,14 +205,10 @@ function configurarTipoFiltro() {
     renderizarItensComparacao('estados_selecionados', estadosSelecionados, 'estado_filtro', 'TODOS', 'Todos os estados');
     renderizarItensComparacao('companhias_selecionadas', companhiasSelecionadas, 'companhia_filtro', 'TODAS', 'Todas as companhias');
     renderizarItensComparacao('problemas_selecionados', problemasSelecionados, 'problema_filtro', 'TODOS', 'Todos os problemas');
-    const periodoLegado = filtro.dataInicial === '2025-01-01'
-        && filtro.dataFinal === '2025-12-31';
-    document.getElementById('data_inicial_filtro').value = periodoLegado
-        ? '2025-11-01'
-        : filtro.dataInicial || '';
-    document.getElementById('data_final_filtro').value = periodoLegado
-        ? '2025-11-30'
-        : filtro.dataFinal || '';
+    document.getElementById('data_inicial_filtro').value =
+        filtro.dataInicial || periodoPadraoFiltro.dataInicial;
+    document.getElementById('data_final_filtro').value =
+        filtro.dataFinal || periodoPadraoFiltro.dataFinal;
     document.querySelector('.botao_salvar_filtro').textContent = 'Salvar alterações';
 }
 
@@ -283,17 +294,11 @@ document.getElementById('data_final_filtro').addEventListener('input', function 
 
 async function iniciarFormularioFiltro() {
     const botaoSalvar = document.querySelector('.botao_salvar_filtro');
-    if (tipoFiltro !== 'companhias') {
-        botaoSalvar.disabled = false;
-        configurarTipoFiltro();
-        return;
-    }
-
     try {
         await carregarOpcoesFiltro();
     } catch (erro) {
         const aviso = document.getElementById('erro_opcoes_filtro');
-        aviso.textContent = `Não foi possível carregar companhias e grupos de reclamação: ${erro.message}`;
+        aviso.textContent = `Não foi possível carregar o período e as opções do filtro: ${erro.message}`;
         aviso.hidden = false;
         return;
     }

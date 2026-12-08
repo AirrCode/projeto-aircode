@@ -43,8 +43,8 @@ function dadosDoFiltro(alerta) {
         ? filtro.problemas
         : (filtro.problema && filtro.problema !== 'TODOS' ? [filtro.problema] : []);
 
-    const inicio = filtro.dataInicial || '2025-11-01';
-    const fim = filtro.dataFinal || '2025-11-30';
+    const inicio = filtro.dataInicial || '2025-12-01';
+    const fim = filtro.dataFinal || '2025-12-31';
     return {
         nome: filtro.nome || 'Filtro salvo',
         estados: estados,

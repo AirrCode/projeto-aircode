@@ -389,10 +389,26 @@ h1 {
 
 .seletor_dashboard {
     display: inline-flex;
-    margin: 18px 0 28px;
+    margin: 0;
     padding: 4px;
     border-radius: 24px;
     background-color: #e7e9f2;
+}
+
+.controles_painel_dashboard {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 16px;
+    margin: 18px 0 28px;
+}
+
+.periodo_dados_dashboard {
+    margin: 0;
+    color: #0C1B4D;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
 }
 
 .opcao_dashboard {
@@ -1065,6 +1081,19 @@ h1 {
 }
 
 @media screen and (max-width: 600px) {
+    .controles_painel_dashboard {
+        gap: 8px;
+    }
+
+    .controles_painel_dashboard .opcao_dashboard {
+        padding: 8px 10px;
+        font-size: 11px;
+    }
+
+    .periodo_dados_dashboard {
+        font-size: 10px;
+    }
+
     .cabecalho_dashboard {
         padding: 0 18px;
     }
