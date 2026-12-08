@@ -13,6 +13,7 @@ const paleta = [
 
 // Preenchido pela rota /dashboard/filtros assim que a pagina carrega.
 let opcoesFiltro = { estados: [], companhias: [], problemas: [], periodo: {} };
+let opcoesFiltroCarregadas = false;
 const cacheDados = {};
 let alertasDisparados = [];
 let verificandoAlertas = false;
@@ -21,17 +22,6 @@ let temporizadorAlerta = null;
 
 function formatarQuantidade(numero) {
     const valor = Number(numero || 0);
-    return valor.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
-}
-
-function formatarQuantidadeMil(numero) {
-    const valor = Number(numero || 0);
-    if (valor >= 1000) {
-        return `${(valor / 1000).toLocaleString('pt-BR', {
-            minimumFractionDigits: 1,
-            maximumFractionDigits: 1
-        })} mil`;
-    }
     return valor.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
 }
 
@@ -118,9 +108,15 @@ function obterDatasDoPeriodo(filtro) {
         return { dataInicial: dataInicial, dataFinal: dataFinal };
     }
 
+    if (opcoesFiltro.periodoPadrao
+        && opcoesFiltro.periodoPadrao.dataInicial
+        && opcoesFiltro.periodoPadrao.dataFinal) {
+        return opcoesFiltro.periodoPadrao;
+    }
+
     return {
-        dataInicial: '2025-11-01',
-        dataFinal: '2025-11-30'
+        dataInicial: '2025-12-01',
+        dataFinal: '2025-12-31'
     };
 }
 
@@ -173,6 +169,7 @@ function obterRotuloComparativo(filtro) {
 
 function atualizarRotulosDePeriodo(tipoPainel, filtro) {
     const rotulo = obterRotuloCurtoDoPeriodo(filtro);
+    definirTexto('periodo_dados_dashboard', `Dados baseados em: ${obterTextoDoPeriodo(filtro)}`);
     document.querySelectorAll(`[data-periodo-kpi="${tipoPainel}"]`).forEach(function (elemento) {
         elemento.textContent = rotulo;
     });
@@ -443,16 +440,18 @@ function renderizarPainelDestinos(dados, filtro) {
     const estados = dados.porEstado || [];
     const periodo = obterTextoDoPeriodo(filtro);
 
-    const topEstado = estados[0];
+    const topDestino = (dados.principaisAeroportos || [])[0];
     definirTexto('kpi_destinos_titulo', '1º lugar');
     definirTexto(
         'kpi_destinos_valor',
-        topEstado ? formatarQuantidadeMil(topEstado.passageiros) : 'Sem dados'
+        topDestino ? formatarQuantidade(topDestino.passageiros) : 'Sem dados'
     );
-    definirTexto('kpi_destinos_detalhe', topEstado ? 'Passageiros' : '');
+    definirTexto('kpi_destinos_detalhe', topDestino ? 'Passageiros' : '');
     definirTexto(
         'kpi_destinos_estado',
-        topEstado ? `${topEstado.estado || topEstado.uf} (${topEstado.uf})` : 'Nenhum voo no período'
+        topDestino
+            ? `${topDestino.aeroporto || topDestino.estado || topDestino.uf} (${topDestino.uf})`
+            : 'Nenhum voo no período'
     );
 
     const internacionais = dados.porEstadoInternacional || [];
@@ -475,12 +474,14 @@ function renderizarPainelDestinos(dados, filtro) {
 
     definirTexto(
         'kpi_internacionais_valor',
-        destaque ? formatarQuantidade(destaque.passageiros) : 'Sem dados'
+        formatarQuantidade(internacionais.reduce(function (total, item) {
+            return total + Number(item.passageiros || 0);
+        }, 0))
     );
-    definirTexto('kpi_internacionais_detalhe', destaque ? 'Viajantes' : '');
+    definirTexto('kpi_internacionais_detalhe', 'Viajantes internacionais');
     definirTexto(
         'kpi_internacionais_estado',
-        destaque ? `${destaque.estado || destaque.uf} (${destaque.uf})` : 'Nenhum dado internacional'
+        internacionais.length ? 'Total no período' : 'Nenhum dado internacional'
     );
 
     const tabelaTopDestinos = document.getElementById('tabela_top_destinos_corpo');
@@ -531,7 +532,9 @@ function renderizarPainelDestinos(dados, filtro) {
         ? estados
         : estados.slice(0, 8);
     criarGrafico('grafico_origem_destino', 'bar', {
-        labels: topEstados.map(function (estado) { return estado.uf; }),
+        labels: topEstados.map(function (estado) {
+            return estado.estado || obterNomeEstado(estado.uf);
+        }),
         datasets: [{
             label: 'Passageiros',
             data: topEstados.map(function (estado) { return Number(estado.passageiros); }),
@@ -544,6 +547,10 @@ function renderizarPainelDestinos(dados, filtro) {
             legend: { display: false },
             tooltip: {
                 callbacks: {
+                    title: function (itens) {
+                        const estado = topEstados[itens[0].dataIndex];
+                        return `${estado.estado || obterNomeEstado(estado.uf)} (${estado.uf})`;
+                    },
                     label: function (contextoTooltip) {
                         return `${formatarQuantidade(contextoTooltip.raw)} passageiros`;
                     }
@@ -970,7 +977,8 @@ function desenharMapa(estados, filtro) {
     dadosMapa.addColumn('string', 'Estado');
     dadosMapa.addColumn('number', 'Passageiros');
     dadosMapa.addRows(estados.map(function (estado) {
-        return [`BR-${estado.uf}`, Number(estado.passageiros)];
+        const nomeEstado = estado.estado || obterNomeEstado(estado.uf);
+        return [nomeEstado, Number(estado.passageiros)];
     }));
 
     const elemento = document.getElementById('mapa_brasil');
@@ -987,8 +995,10 @@ function desenharMapa(estados, filtro) {
             return;
         }
 
-        const codigo = dadosMapa.getValue(selecao[0].row, 0).replace('BR-', '');
-        atualizarResumoMapa(estados, { estado: codigo });
+        const estadoSelecionado = estados[selecao[0].row];
+        if (estadoSelecionado) {
+            atualizarResumoMapa(estados, { estado: estadoSelecionado.uf });
+        }
     });
 
     mapa.draw(dadosMapa, {
@@ -1049,10 +1059,6 @@ function normalizarFiltro(filtro, tipoPainel) {
     filtro.problema = filtro.problemas.length === 1 ? filtro.problemas[0] : 'TODOS';
     filtro.dataInicial = filtro.dataInicial || '';
     filtro.dataFinal = filtro.dataFinal || '';
-    if (filtro.dataInicial === '2025-01-01' && filtro.dataFinal === '2025-12-31') {
-        filtro.dataInicial = '2025-11-01';
-        filtro.dataFinal = '2025-11-30';
-    }
     filtro.nomeEstado = obterNomeEstado(filtro.estado);
 
     return filtro;
@@ -1213,6 +1219,7 @@ function definirTipoUsuario() {
     const usuarioAgencia = tipoUsuario.includes('AGENC');
     const emailUsuario = (sessionStorage.EMAIL_USUARIO || '').trim().toLowerCase();
 
+    document.getElementById('controles_painel_dashboard').hidden = !usuarioAgencia;
     document.getElementById('seletor_dashboard').hidden = !usuarioAgencia;
     document.getElementById('nome_usuario_dashboard').textContent =
         sessionStorage.NOME_USUARIO || 'Aircode';
@@ -1319,11 +1326,6 @@ async function gerarRelatorioPDF() {
 }
 
 function configurarEventos() {
-    document.getElementById('botao_sair_dashboard').addEventListener('click', function () {
-        sessionStorage.clear();
-        window.location.href = 'index.html';
-    });
-
     document.getElementById('fechar_popup_alerta').addEventListener('click', mostrarProximoAlerta);
     document.getElementById('abrir_popup_alerta').addEventListener('click', abrirAlertaNaDashboard);
     document.getElementById('abrir_popup_alerta').addEventListener('keydown', function (evento) {
@@ -1392,6 +1394,7 @@ function receberNovoFiltroDaUrl(parametrosUrl) {
             `filtro_atual_${tipoPainel}`,
             JSON.stringify(normalizarFiltro(novoFiltro, tipoPainel))
         );
+        sessionStorage.PAINEL_DASHBOARD = tipoPainel;
         window.history.replaceState({}, '', `dashboard.html?painel=${tipoPainel}`);
     } catch (erro) {
         console.log('Não foi possível receber o novo filtro.', erro);
@@ -1405,8 +1408,9 @@ document.addEventListener('DOMContentLoaded', async function () {
     if (window.google) {
         google.charts.load('current', { packages: ['geochart'], language: 'pt-BR' });
         google.charts.setOnLoadCallback(function () {
-            limparCache();
-            renderizarGraficos();
+            if (opcoesFiltroCarregadas) {
+                renderizarGraficos();
+            }
         });
     }
 
@@ -1417,6 +1421,7 @@ document.addEventListener('DOMContentLoaded', async function () {
         mostrarErro(`Não foi possível carregar os dados do banco: ${erro.message}`);
         return;
     }
+    opcoesFiltroCarregadas = true;
 
     const parametrosUrl = new URLSearchParams(window.location.search);
     receberNovoFiltroDaUrl(parametrosUrl);

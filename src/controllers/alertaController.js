@@ -93,6 +93,14 @@ function listarAlertas(req, res) {
         .catch(error => erro(res, error));
 }
 
+function listarHistorico(req, res) {
+    const idUsuario = lerIdUsuario(req);
+    if (!idUsuario) return res.status(400).json({ mensagem: "Usuário inválido." });
+    alertaModel.listarHistorico(idUsuario)
+        .then(resultado => res.json(resultado))
+        .catch(error => erro(res, error));
+}
+
 function obterAlerta(req, res) {
     const idUsuario = lerIdUsuario(req);
     if (!idUsuario) return res.status(400).json({ mensagem: "Usuário inválido." });
@@ -118,15 +126,22 @@ function salvarAlerta(req, res) {
         filtro: filtro || null,
         mensagem: mensagem.trim()
     })
-        .then(id => res.status(200).json({ id: id, mensagem: "Alerta salvo." }))
+        .then(id => id
+            ? res.status(200).json({ id: id, mensagem: "Alerta salvo." })
+            : res.status(404).json({ mensagem: "Alerta não encontrado." }))
         .catch(error => erro(res, error));
 }
 
 function alterarStatus(req, res) {
     const idUsuario = lerIdUsuario(req);
     if (!idUsuario) return res.status(400).json({ mensagem: "Usuário inválido." });
-    alertaModel.alterarStatusAlerta(idUsuario, req.params.id, Boolean(req.body.ativo))
-        .then(() => res.json({ mensagem: "Status atualizado." }))
+    if (!req.body || typeof req.body.ativo !== "boolean") {
+        return res.status(400).json({ mensagem: "Informe um status válido." });
+    }
+    alertaModel.alterarStatusAlerta(idUsuario, req.params.id, req.body.ativo)
+        .then(atualizado => atualizado
+            ? res.json({ mensagem: "Status atualizado." })
+            : res.status(404).json({ mensagem: "Alerta não encontrado." }))
         .catch(error => erro(res, error));
 }
 
@@ -153,6 +168,7 @@ module.exports = {
     salvarAncora,
     excluirAncora,
     listarAlertas,
+    listarHistorico,
     obterAlerta,
     salvarAlerta,
     alterarStatus,

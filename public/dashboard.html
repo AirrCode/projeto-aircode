@@ -7,6 +7,7 @@
     <link rel="icon" href="assets/icon/logo.png" type="image/png">
     <link rel="stylesheet" href="css/style_dashboards.css">
     <link rel="stylesheet" href="css/chatbot.css">
+    <link rel="stylesheet" href="css/confirmacao_saida.css">
     <title>Aircode | Dashboard</title>
 </head>
 
@@ -28,7 +29,8 @@
                 </div>
                 <span id="nome_usuario_dashboard" class="nome_usuario_dashboard">Aircode</span>
             </div>
-            <button class="botao_sair_dashboard" id="botao_sair_dashboard" type="button">Sair</button>
+            <button class="botao_sair_dashboard" id="botao_sair_dashboard" type="button"
+                data-confirmar-saida data-destino-saida="index.html" data-limpar-sessao="true">Sair</button>
         </div>
     </header>
 
@@ -56,9 +58,12 @@
             </div>
         </div>
 
-        <div class="seletor_dashboard" id="seletor_dashboard" hidden>
-            <button class="opcao_dashboard ativa" data-painel="destinos">Destinos</button>
-            <button class="opcao_dashboard" data-painel="companhias">Companhias</button>
+        <div class="controles_painel_dashboard" id="controles_painel_dashboard" hidden>
+            <div class="seletor_dashboard" id="seletor_dashboard" hidden>
+                <button class="opcao_dashboard ativa" data-painel="destinos">Destinos</button>
+                <button class="opcao_dashboard" data-painel="companhias">Companhias</button>
+            </div>
+            <p class="periodo_dados_dashboard" id="periodo_dados_dashboard"></p>
         </div>
 
         <div class="aviso_filtro_ativo" id="aviso_filtro_ativo" hidden>
@@ -98,7 +103,7 @@
                     <p class="periodo_kpi" id="kpi_estado_destaque_estado"></p>
                 </article>
 
-                <article class="cartao_indicador cartao_ranking">
+                <article class="cartao_indicador cartao_ranking indicador_centralizado kpi_internacionais_centralizado">
                     <div class="cabecalho_indicador">
                         <span>Quantidade de viajantes internacionais</span>
                         <a href="ancoras.html?kpi=internacionais">
@@ -275,10 +280,26 @@
         </form>
     </section>
 
+    <dialog class="modal_confirmacao_saida" id="modal_confirmacao_saida" aria-labelledby="titulo_confirmacao_saida"
+        aria-describedby="mensagem_confirmacao_saida">
+        <div class="icone_confirmacao_saida" aria-hidden="true">!</div>
+        <h2 id="titulo_confirmacao_saida">Deseja realmente sair?</h2>
+        <p id="mensagem_confirmacao_saida">Você precisará entrar novamente para acessar sua conta.</p>
+        <div class="acoes_confirmacao_saida">
+            <button type="button" class="botao_cancelar_saida" data-cancelar-saida autofocus>
+                Continuar conectado
+            </button>
+            <button type="button" class="botao_confirmar_saida" data-confirmar-saida-modal>
+                Sair
+            </button>
+        </div>
+    </dialog>
+
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://www.gstatic.com/charts/loader.js"></script>
     <script src="js/bibliotecas/html2canvas.min.js"></script>
     <script src="js/bibliotecas/jspdf.umd.min.js"></script>
+    <script src="js/confirmacao_saida.js"></script>
     <script src="js/dashboard.js"></script>
     <script src="js/chatbot.js"></script>
 </body>

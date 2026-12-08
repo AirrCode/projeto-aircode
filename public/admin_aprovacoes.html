@@ -9,6 +9,7 @@
 
     
     <link rel="stylesheet" href="css/style_admin_aprovacoes.css">
+    <link rel="stylesheet" href="css/confirmacao_saida.css">
 
     
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
@@ -36,7 +37,7 @@
         </nav>
 
         <div class="rodape-sidebar">
-            <a href="login_usuario.html">Sair <i class="bi bi-box-arrow-right"></i></a>
+            <a href="login_usuario.html" data-confirmar-saida>Sair <i class="bi bi-box-arrow-right"></i></a>
         </div>
     </div>
 
@@ -60,6 +61,22 @@
     </div>
 
     
+    <dialog class="modal_confirmacao_saida" id="modal_confirmacao_saida" aria-labelledby="titulo_confirmacao_saida"
+        aria-describedby="mensagem_confirmacao_saida">
+        <div class="icone_confirmacao_saida" aria-hidden="true">!</div>
+        <h2 id="titulo_confirmacao_saida">Deseja realmente sair?</h2>
+        <p id="mensagem_confirmacao_saida">Você precisará entrar novamente para acessar sua conta.</p>
+        <div class="acoes_confirmacao_saida">
+            <button type="button" class="botao_cancelar_saida" data-cancelar-saida autofocus>
+                Continuar conectado
+            </button>
+            <button type="button" class="botao_confirmar_saida" data-confirmar-saida-modal>
+                Sair
+            </button>
+        </div>
+    </dialog>
+
+    <script src="js/confirmacao_saida.js"></script>
     <script src="js/admin_aprovacoes.js"></script>
 
 </body>

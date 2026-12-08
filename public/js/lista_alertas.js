@@ -1,4 +1,5 @@
 let alertasCarregados = [];
+let historicoAlertasCarregados = [];
 
 async function solicitarListaAlertas(url, opcoes) {
     const resposta = await fetch(url, opcoes);
@@ -17,6 +18,18 @@ function mostrarErroListaAlertas(texto) {
     erro.hidden = false;
 }
 
+function valorVerdadeiro(valor) {
+    return valor === true || Number(valor) === 1;
+}
+
+function formatarDataHora(valor) {
+    if (!valor) return '—';
+    const data = new Date(valor);
+    return Number.isNaN(data.getTime())
+        ? String(valor)
+        : data.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+}
+
 function dadosDoFiltro(alerta) {
     if (!alerta.filtro_json) return null;
     const filtro = JSON.parse(alerta.filtro_json);
@@ -30,8 +43,8 @@ function dadosDoFiltro(alerta) {
         ? filtro.problemas
         : (filtro.problema && filtro.problema !== 'TODOS' ? [filtro.problema] : []);
 
-    const inicio = filtro.dataInicial || '2025-11-01';
-    const fim = filtro.dataFinal || '2025-11-30';
+    const inicio = filtro.dataInicial || '2025-12-01';
+    const fim = filtro.dataFinal || '2025-12-31';
     return {
         nome: filtro.nome || 'Filtro salvo',
         estados: estados,
@@ -132,11 +145,15 @@ function renderizarAlertas(alertas) {
 
         const celulaStatus = document.createElement('td');
         const status = document.createElement('span');
-        const ativo = Number(alerta.status_alerta) === 1;
+        const ativo = valorVerdadeiro(alerta.status_alerta);
         status.className = `status_alerta ${ativo ? 'status_ativo' : 'status_inativo'}`;
         status.textContent = ativo ? 'Ativo' : 'Inativo';
         celulaStatus.appendChild(status);
         linha.appendChild(celulaStatus);
+
+        const celulaDisparo = document.createElement('td');
+        celulaDisparo.textContent = formatarDataHora(alerta.disparado_em);
+        linha.appendChild(celulaDisparo);
 
         const acoes = document.createElement('td');
         acoes.className = 'coluna_acoes';
@@ -179,6 +196,50 @@ function aplicarBusca() {
     }));
 }
 
+function renderizarHistorico(historico) {
+    const tbody = document.getElementById('tabela_corpo_historico_alertas');
+    tbody.replaceChildren();
+
+    if (historico.length === 0) {
+        const linha = document.createElement('tr');
+        const celula = document.createElement('td');
+        celula.colSpan = 8;
+        celula.className = 'vazio';
+        celula.textContent = 'Nenhum evento registrado para seus alertas.';
+        linha.appendChild(celula);
+        tbody.appendChild(linha);
+        return;
+    }
+
+    historico.forEach(function (evento) {
+        const linha = document.createElement('tr');
+        const ativo = valorVerdadeiro(evento.status_alerta);
+        const disparado = valorVerdadeiro(evento.ja_disparado);
+        const valores = [
+            evento.id_historico,
+            evento.id_alerta,
+            evento.nome_alerta,
+            evento.nome_ancora,
+            ativo ? 'Ativo' : 'Inativo',
+            disparado ? 'Sim' : 'Não',
+            formatarDataHora(evento.disparado_em)
+        ];
+
+        valores.forEach(function (valor, indice) {
+            const celula = document.createElement('td');
+            celula.textContent = valor;
+            if (indice === 4) {
+                celula.className = ativo ? 'status_historico_ativo' : 'status_historico_inativo';
+            }
+            if (indice === 5 && disparado) {
+                celula.className = 'status_historico_disparado';
+            }
+            linha.appendChild(celula);
+        });
+        tbody.appendChild(linha);
+    });
+}
+
 async function carregarAlertas() {
     const idUsuario = sessionStorage.ID_USUARIO;
     if (!idUsuario) {
@@ -187,8 +248,15 @@ async function carregarAlertas() {
     }
 
     try {
-        alertasCarregados = await solicitarListaAlertas(`/alertas?idUsuario=${encodeURIComponent(idUsuario)}`);
+        const query = `idUsuario=${encodeURIComponent(idUsuario)}`;
+        const [alertas, historico] = await Promise.all([
+            solicitarListaAlertas(`/alertas?${query}`),
+            solicitarListaAlertas(`/alertas/historico?${query}`)
+        ]);
+        alertasCarregados = alertas;
+        historicoAlertasCarregados = historico;
         aplicarBusca();
+        renderizarHistorico(historicoAlertasCarregados);
     } catch (erro) {
         mostrarErroListaAlertas(erro.message);
     }

@@ -392,6 +392,39 @@ h1 {
     background: #f0f3ff;
 }
 
+.secao_historico_alertas {
+    margin-top: 48px;
+}
+
+.topo_historico_alertas {
+    margin-bottom: 18px;
+}
+
+.topo_historico_alertas h2 {
+    margin-bottom: 6px;
+    color: #0C1B4D;
+    font-size: 24px;
+}
+
+.topo_historico_alertas p {
+    color: #5d6475;
+    font-size: 14px;
+}
+
+.tabela_historico_alertas {
+    min-width: 850px;
+}
+
+.tabela_alertas td.status_historico_ativo,
+.tabela_alertas td.status_historico_disparado {
+    color: #0f7a45;
+    font-weight: 700;
+}
+
+.tabela_alertas td.status_historico_inativo {
+    color: #5d6475;
+}
+
 /* ---------- Responsivo ---------- */
 @media screen and (max-width: 600px) {
     .layout_formulario {

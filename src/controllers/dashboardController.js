@@ -33,6 +33,11 @@ function lerFiltro(req) {
 function responderErro(res, erro, mensagem) {
     console.log(mensagem, erro.sqlMessage || erro.message);
 
+    if (erro.statusCode === 400) {
+        res.status(400).json({ mensagem: erro.message });
+        return;
+    }
+
     var detalhe = erro.code == "ECONNREFUSED"
         ? "Nao foi possivel conectar ao banco de dados. Verifique se o MySQL esta ligado."
         : mensagem;
