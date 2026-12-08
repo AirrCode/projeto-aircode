@@ -1,5 +1,6 @@
 var mysql = require("mysql2");
 var mysqlPromise = require("mysql2/promise");
+var fs = require("fs");
 
 // CONEXÃO DO BANCO MYSQL SERVER
 var mySqlConfig = {
@@ -9,6 +10,13 @@ var mySqlConfig = {
     password: process.env.DB_PASSWORD,
     port: process.env.DB_PORT
 };
+
+if (process.env.DB_PUBLIC_KEY_PATH) {
+    mySqlConfig.serverPublicKey = fs.readFileSync(
+        process.env.DB_PUBLIC_KEY_PATH,
+        "utf8"
+    );
+}
 
 function executar(instrucao, valores = []) {
 
